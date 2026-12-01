@@ -9,7 +9,10 @@
     <File Path="NuGet.Config" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/Yuu.Abp.BackgroundJobs.Hangfire/Yuu.Abp.BackgroundJobs.Hangfire.csproj" />
+    <Project Path="src/Yuu.Abp.Caching/Yuu.Abp.Caching.csproj" />
     <Project Path="src/Yuu.Abp.EntityFrameworkCore/Yuu.Abp.EntityFrameworkCore.csproj" Id="94ef706c-681b-4845-abad-0416bfaac601" />
+    <Project Path="src/Yuu.Abp.EventBus.RabbitMQ/Yuu.Abp.EventBus.RabbitMQ.csproj" />
     <Project Path="src/Yuu.AspNetCore.Hosting/Yuu.AspNetCore.Hosting.csproj" Id="1681ab93-8cf4-44a5-a35f-cbe79ea71a69" />
     <Project Path="src/Yuu.AspNetCore.Middleware/Yuu.AspNetCore.Middleware.csproj" Id="c632f06b-7bfb-4521-98d4-1da96efe2a38" />
     <Project Path="src/Yuu.AspNetCore.Mvc/Yuu.AspNetCore.Mvc.csproj" Id="40de3a54-4dd8-4531-8862-ad0687b87f13" />
@@ -25,9 +28,13 @@
     <Project Path="src/Yuu.Serilog.Seq/Yuu.Serilog.Seq.csproj" Id="9c1bf978-69ed-47a9-836c-f9f371571a72" />
   </Folder>
   <Folder Name="/test/">
+    <Project Path="test/Yuu.Abp.BackgroundJobs.Hangfire.Tests/Yuu.Abp.BackgroundJobs.Hangfire.Tests.csproj" />
+    <Project Path="test/Yuu.Abp.Caching.Tests/Yuu.Abp.Caching.Tests.csproj" />
     <Project Path="test/Yuu.Abp.EntityFrameworkCore.Tests/Yuu.Abp.EntityFrameworkCore.Tests.csproj" />
+    <Project Path="test/Yuu.Abp.EventBus.RabbitMQ.Tests/Yuu.Abp.EventBus.RabbitMQ.Tests.csproj" />
     <Project Path="test/Yuu.AspNetCore.Hosting.Tests/Yuu.AspNetCore.Hosting.Tests.csproj" />
     <Project Path="test/Yuu.AspNetCore.Middleware.Tests/Yuu.AspNetCore.Middleware.Tests.csproj" />
+    <Project Path="test/Yuu.AspNetCore.Mvc.Tests/Yuu.AspNetCore.Mvc.Tests.csproj" />
     <Project Path="test/Yuu.Redis.Tests/Yuu.Redis.Tests.csproj" />
     <Project Path="test/Yuu.Serilog.Seq.Tests/Yuu.Serilog.Seq.Tests.csproj" />
   </Folder>

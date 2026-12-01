@@ -1,4 +1,4 @@
-﻿namespace Yuu.AspNetCore.Middleware.Logging.Options;
+namespace Yuu.AspNetCore.Middleware.Logging.Options;
 
 /// <summary>
 /// HTTP 請求/回應記錄的行為設定(configuration 區段 <see cref="SectionName"/>)。
@@ -18,6 +18,13 @@ public sealed class RequestResponseLoggingOptions
     /// develop/production 誤設 true 也不得洩出 body)。
     /// </summary>
     public bool LogBodies { get; set; } = false;
+
+    /// <summary>
+    /// 額外遮蔽的 body 欄位名稱，預設為空；不分大小寫、精確比對，不取代內建規則。
+    /// JSON 命中時整個值改為 ***，form 則以解碼後的鍵名比對。
+    /// JSON 直接位於 error 物件內的 code 保留為診斷用錯誤碼。
+    /// </summary>
+    public string[] AdditionalSensitiveFieldNames { get; set; } = [];
 
     /// <summary>
     /// body 記錄的截斷上限(字元數);超過只留前段並標註總長。

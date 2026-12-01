@@ -18,7 +18,15 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.9" />
   </ItemGroup>
   <ItemGroup Label="Volo">
+    <PackageVersion Include="Volo.Abp.BackgroundJobs.HangFire" Version="10.6.0" />
+    <PackageVersion Include="Volo.Abp.BackgroundWorkers.Hangfire" Version="10.6.0" />
+    <PackageVersion Include="Volo.Abp.EventBus.RabbitMQ" Version="10.6.0" />
+    <PackageVersion Include="Hangfire.PostgreSql" Version="1.20.12" />
+    <!-- 統一釘選 Volo.Abp.BackgroundJobs.HangFire／Volo.Abp.BackgroundWorkers.Hangfire 經 Volo.Abp.HangFire 帶入的加密相依套件，修補弱點 GHSA-2fmv-rv2c-59x7、GHSA-846f-f764-76mx（Pkcs）與 GHSA-7hqp-7c5m-4vq6、GHSA-c399-9853-6jmj、GHSA-r955-8q5j-3h83（Xml）。 -->
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
+    <PackageVersion Include="System.Security.Cryptography.Xml" Version="10.0.15" />
     <PackageVersion Include="Volo.Abp.AspNetCore.Abstractions" Version="10.6.0" />
+    <PackageVersion Include="Volo.Abp.Caching" Version="10.6.0" />
     <PackageVersion Include="Volo.Abp.Core" Version="10.6.0" />
     <PackageVersion Include="Volo.Abp.Data" Version="10.6.0" />
     <PackageVersion Include="Volo.Abp.Ddd.Domain" Version="10.6.0" />
@@ -50,7 +58,18 @@
     <PackageVersion Include="Serilog.Sinks.GoogleCloudLogging" Version="5.0.0" />
   </ItemGroup>
   <ItemGroup Label="Tests">
+    <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.9" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.9" />
+    <!-- 與 Npgsql.OpenTelemetry 10.0.3 的下限對齊，避免 NU1109 降版錯誤。 -->
+    <PackageVersion Include="Npgsql" Version="10.0.3" />
+    <PackageVersion Include="Volo.Abp.AspNetCore" Version="10.6.0" />
+    <PackageVersion Include="Volo.Abp.Autofac" Version="10.6.0" />
+    <PackageVersion Include="Volo.Abp.EntityFrameworkCore.Sqlite" Version="10.6.0" />
+    <!-- 統一釘選 SQLitePCLRaw 相依套件，修補高風險弱點 GHSA-2m69-gcr7-jv3q。 -->
+    <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
+    <PackageVersion Include="SQLitePCLRaw.core" Version="2.1.14" />
+    <PackageVersion Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
+    <PackageVersion Include="SQLitePCLRaw.provider.e_sqlite3" Version="2.1.14" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageVersion Include="NSubstitute" Version="5.3.0" />
     <PackageVersion Include="Shouldly" Version="4.3.0" />

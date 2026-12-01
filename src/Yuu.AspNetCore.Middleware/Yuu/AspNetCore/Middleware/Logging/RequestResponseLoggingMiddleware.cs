@@ -1,11 +1,13 @@
-﻿using System.Diagnostics;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using System.Text;
 using System.Threading.Tasks;
-using System;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -33,6 +35,17 @@ public class RequestResponseLoggingMiddleware
     private readonly ILogger<RequestResponseLoggingMiddleware> _logger;
     private readonly IEnvironmentProvider _environment;
     private readonly RequestResponseLoggingOptions _options;
+
+    private static readonly HashSet<string> _sensitiveFieldNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "code", "codes", "redeemCode", "sharedKey", "authenticatorUri", "recoveryCodes",
+        "verificationCode", "smsCode", "twoFactorCode", "recoveryCode", "code_verifier",
+        "otp", "mfaToken", "resetToken", "accessKey", "accessSecret", "connectionString", "passPhrase",
+    };
+
+    private static readonly Regex _sensitiveFieldRootRegex = new(
+        @"password|secret|token|authorization|api[_-]?key|credit[_-]?card|card[_-]?number",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly JsonSerializerOptions _jsonSerializerOptions = new JsonSerializerOptions
     {
@@ -159,6 +172,18 @@ public class RequestResponseLoggingMiddleware
     /// </summary>
     private void LogSummary(HttpContext context, int statusCode, long elapsedMs)
     {
+        try
+        {
+            WriteSummary(context, statusCode, elapsedMs);
+        }
+        catch (Exception)
+        {
+            // 記錄包含 IsEnabled 與欄位格式化；logger 失敗時不能再用同一 logger 回報。
+        }
+    }
+
+    private void WriteSummary(HttpContext context, int statusCode, long elapsedMs)
+    {
         var logLevel = ComputeLogLevel(statusCode, elapsedMs);
         if (!_logger.IsEnabled(logLevel))
         {
@@ -223,77 +248,77 @@ public class RequestResponseLoggingMiddleware
     {
         var stopwatch = Stopwatch.StartNew();
 
-        try
-        {
-            await LogRequestAndResponseAsync(context, stopwatch);
-        }
-        catch (Exception ex) when (!context.Response.HasStarted)
-        {
-            // response 還沒開始：log 後讓 ASP.NET 走預設錯誤處理（不要再呼 _next，
-            // 會造成重複執行 controller）。
-            if (_logger.IsEnabled(LogLevel.Error))
-            {
-                _logger.Log(
-                    LogLevel.Error,
-                    ex,
-                    "記錄請求/回應時發生錯誤 - TraceId: {TraceId}",
-                    context.TraceIdentifier);
-            }
-
-            throw;
-        }
-        catch (Exception ex)
-        {
-            // response 已 started → 不能再改 header 也不能再呼 _next，只能記錄。
-            // 重打 _next 會觸發 "Headers are read-only, response has already started"。
-            if (_logger.IsEnabled(LogLevel.Error))
-            {
-                _logger.Log(
-                    LogLevel.Error,
-                    ex,
-                    "記錄請求/回應時發生錯誤（response 已開始，無法回頭）- TraceId: {TraceId}",
-                    context.TraceIdentifier);
-            }
-        }
+        // 記錄例外在各自邊界攔截；下游與傳輸例外仍由外層管線處理，絕不重跑 _next。
+        await LogRequestAndResponseAsync(context, stopwatch);
     }
 
     private async Task LogRequestAndResponseAsync(HttpContext context, Stopwatch stopwatch)
     {
-        var traceId = context.TraceIdentifier;
-
         // 記錄請求
-        var requestBody = await ReadRequestBodyAsync(context.Request);
-        var clientIp = GetClientIpAddress(context);
+        string? requestBody;
+        try
+        {
+            requestBody = await ReadRequestBodyAsync(context.Request);
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            requestBody = "(body omitted: read failed)";
+        }
 
         // 記錄回應
         var originalBodyStream = context.Response.Body;
         using var responseBodyStream = new MemoryStream();
+        var downstreamCompleted = false;
 
         try
         {
             context.Response.Body = responseBodyStream;
 
             await _next(context);
+            downstreamCompleted = true;
 
             stopwatch.Stop();
 
-            var responseBody = await ReadResponseBodyAsync(context.Response);
+            try
+            {
+                var responseBody = await ReadResponseBodyAsync(context.Response);
 
-            // 統一的結構化日誌
-            LogRequestResponse(
-                traceId,
-                context.Request,
-                context.Response,
-                requestBody,
-                context.Response.StatusCode,
-                responseBody,
-                stopwatch.ElapsedMilliseconds,
-                clientIp);
+                // 讀取、遮蔽、格式化、截斷、IsEnabled 與寫 log 都是非必要的旁路工作。
+                LogRequestResponse(
+                    context.TraceIdentifier,
+                    context.Request,
+                    context.Response,
+                    requestBody,
+                    context.Response.StatusCode,
+                    responseBody,
+                    stopwatch.ElapsedMilliseconds,
+                    GetClientIpAddress(context));
+            }
+            catch (Exception)
+            {
+                // 不記錄原始例外，避免解析內容外洩或 logger 再次失敗。
+            }
         }
         finally
         {
-            await responseBodyStream.CopyToAsync(originalBodyStream);
-            context.Response.Body = originalBodyStream;
+            try
+            {
+                // 下游成功後，即使記錄失敗仍從頭回寫；下游拋出時丟棄半截內容，
+                // 避免提前送出 status/body，讓外層例外處理仍能產生錯誤回應。
+                if (downstreamCompleted)
+                {
+                    responseBodyStream.Position = 0;
+                    await responseBodyStream.CopyToAsync(originalBodyStream);
+                }
+            }
+            finally
+            {
+                context.Response.Body = originalBodyStream;
+            }
         }
     }
 
@@ -315,8 +340,8 @@ public class RequestResponseLoggingMiddleware
         }
 
         var requestPath = $"{request.Scheme}://{request.Host}{request.Path}";
-        var sanitizedRequestBody = SanitizeSensitiveData(requestBody);
-        var sanitizedResponseBody = SanitizeSensitiveData(responseBody);
+        var sanitizedRequestBody = SanitizeSensitiveData(requestBody, request.ContentType);
+        var sanitizedResponseBody = SanitizeSensitiveData(responseBody, response.ContentType);
 
         var formattedRequestBody = IsJsonContentType(request.ContentType)
               ? TryFormatJson(sanitizedRequestBody)
@@ -371,11 +396,49 @@ public class RequestResponseLoggingMiddleware
         );
     }
 
-    private static string? SanitizeSensitiveData(string? input)
+    private string? SanitizeSensitiveData(string? input, string? contentType)
     {
         if (string.IsNullOrWhiteSpace(input))
         {
             return input;
+        }
+
+        if (contentType?.StartsWith("application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            // 逐組保留原始編碼與重複鍵，只解碼鍵名做比對，避免百分比編碼繞過遮蔽。
+            return string.Join("&", input.Split('&')
+                .Select(field =>
+                {
+                    var separator = field.IndexOf('=');
+                    var key = separator < 0 ? field : field[..separator];
+                    var decodedKey = WebUtility.UrlDecode(key);
+                    var fieldName = decodedKey[(decodedKey.LastIndexOf('.') + 1)..];
+                    // Razor 綁定鍵取末段並移除數字索引；不把 code 擴成字根，避免誤遮業務代碼。
+                    fieldName = Regex.Replace(fieldName, @"(?:\[[0-9]+\])+$", string.Empty);
+                    // 保留完整鍵名比對，讓既有字根與 AdditionalSensitiveFieldNames 設定繼續生效。
+                    return IsSensitiveField(decodedKey) || IsSensitiveField(fieldName) ? $"{key}=***" : field;
+                }));
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(input);
+            using var stream = new MemoryStream();
+            using (var writer = new Utf8JsonWriter(stream))
+            {
+                WriteSanitizedJson(writer, document.RootElement, null);
+            }
+
+            return Encoding.UTF8.GetString(stream.ToArray());
+        }
+        catch (Exception)
+        {
+            // Parse 可能成功但寫回失敗(例如孤立 UTF-16 surrogate)；JSON 一律省略，
+            // 不退回涵蓋範圍較小的 regex，也不輸出可能含原始內容的例外訊息。
+            if (IsJsonContentType(contentType))
+            {
+                return "(body omitted: sanitize failed)";
+            }
         }
 
         var result = _jsonSensitiveKeyRegex.Replace(
@@ -386,6 +449,53 @@ public class RequestResponseLoggingMiddleware
             static m => $"{m.Groups["key"].Value}=***");
 
         return result;
+    }
+
+    private bool IsSensitiveField(string name)
+    {
+        return _sensitiveFieldNames.Contains(name)
+            || _sensitiveFieldRootRegex.IsMatch(name)
+            || (_options.AdditionalSensitiveFieldNames?.Contains(name, StringComparer.OrdinalIgnoreCase) == true);
+    }
+
+    private void WriteSanitizedJson(Utf8JsonWriter writer, JsonElement element, string? parentName)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                writer.WriteStartObject();
+                foreach (var property in element.EnumerateObject())
+                {
+                    writer.WritePropertyName(property.Name);
+                    // ABP 的 error.code 是診斷碼；只豁免直接子欄位，不放行 details.code。
+                    var isErrorCode = string.Equals(parentName, "error", StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(property.Name, "code", StringComparison.OrdinalIgnoreCase);
+                    if (!isErrorCode && IsSensitiveField(property.Name))
+                    {
+                        writer.WriteStringValue("***");
+                    }
+                    else
+                    {
+                        WriteSanitizedJson(writer, property.Value, property.Name);
+                    }
+                }
+
+                writer.WriteEndObject();
+                break;
+            case JsonValueKind.Array:
+                writer.WriteStartArray();
+                foreach (var item in element.EnumerateArray())
+                {
+                    // 陣列元素的直接父層是陣列，不能繼承 error 物件的豁免。
+                    WriteSanitizedJson(writer, item, null);
+                }
+
+                writer.WriteEndArray();
+                break;
+            default:
+                element.WriteTo(writer);
+                break;
+        }
     }
 
     /// <summary>

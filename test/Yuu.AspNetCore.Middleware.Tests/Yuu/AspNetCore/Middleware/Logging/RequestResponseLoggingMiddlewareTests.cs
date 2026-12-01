@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
@@ -24,11 +25,449 @@ namespace Yuu.AspNetCore.Middleware.Logging.Tests;
 public class RequestResponseLoggingMiddlewareTests
 {
     /// <summary>
+    /// 複合驗證碼鍵在請求與回應記錄中遮蔽，實際傳輸內容保持原樣。
+    /// </summary>
+    [Theory]
+    [InlineData("verificationCode", false)]
+    [InlineData("VERIFICATIONCODE", false)]
+    [InlineData("smsCode", false)]
+    [InlineData("twoFactorCode", false)]
+    [InlineData("recoveryCode", false)]
+    [InlineData("code_verifier", false)]
+    [InlineData("Input.Code", true)]
+    [InlineData("Input.TwoFactorCode", true)]
+    [InlineData("Input.RecoveryCode", true)]
+    [InlineData("Input.RecoveryCodes[0]", true)]
+    [InlineData("Input%2ERecoveryCodes%5B0%5D", true)]
+    [InlineData("Users[0].Input.cOdE[12]", true)]
+    [InlineData("Input.RootPassword[0]", true)]
+    public async Task Compound_verification_keys_are_masked_Async(string key, bool form)
+    {
+        var body = form ? $"{key}=123456" : $"{{\"{key}\":\"123456\"}}";
+        var context = CreateContext(requestBody: body);
+        context.Request.ContentType = form ? "application/x-www-form-urlencoded" : "application/json";
+        var logger = new CapturingLogger();
+        var middleware = CreateMiddleware(async ctx =>
+        {
+            using var reader = new StreamReader(ctx.Request.Body, leaveOpen: true);
+            (await reader.ReadToEndAsync()).ShouldBe(body);
+            ctx.Response.ContentType = ctx.Request.ContentType;
+            await ctx.Response.WriteAsync(body);
+        }, logger, new RequestResponseLoggingOptions
+        {
+            LogBodies = true,
+        }, isLocal: true);
+
+        await middleware.InvokeAsync(context);
+
+        context.Response.Body.Position = 0;
+        (await new StreamReader(context.Response.Body).ReadToEndAsync()).ShouldBe(body);
+        var message = logger.Entries.ShouldHaveSingleItem().Message;
+        message.ShouldNotContain("123456");
+        message.ShouldContain(form ? $"{key}=***" : $"\"{key}\": \"***\"");
+    }
+
+    /// <summary>
+    /// code 不採廣泛字根匹配，業務代碼與 JSON error.code 保留診斷用途。
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Business_code_keys_are_preserved_Async(bool form)
+    {
+        var body = form
+            ? "Input.regionCode=TW&Input.currencyCode=TWD&Input.productCode[0]=SKU-001"
+            : """{"regionCode":"TW","currencyCode":"TWD","productCode":"SKU-001","error":{"code":"App:001"}}""";
+        var context = CreateContext(requestBody: body);
+        context.Request.ContentType = form ? "application/x-www-form-urlencoded" : "application/json";
+        var logger = new CapturingLogger();
+        var middleware = CreateMiddleware(async ctx =>
+        {
+            ctx.Response.ContentType = ctx.Request.ContentType;
+            await ctx.Response.WriteAsync(body);
+        }, logger, new RequestResponseLoggingOptions
+        {
+            LogBodies = true,
+        }, isLocal: true);
+
+        await middleware.InvokeAsync(context);
+
+        var message = logger.Entries.ShouldHaveSingleItem().Message;
+        message.ShouldContain("TW");
+        message.ShouldContain("TWD");
+        message.ShouldContain("SKU-001");
+        message.ShouldNotContain("***");
+        if (!form)
+        {
+            message.ShouldContain("App:001");
+        }
+    }
+
+    /// <summary>
+    /// 下游寫到一半失敗時丟棄緩衝，保留外層錯誤處理改寫回應的機會。
+    /// </summary>
+    [Fact]
+    public async Task Partial_response_is_discarded_when_downstream_throws_Async()
+    {
+        var context = CreateContext();
+        var original = context.Response.Body;
+        var expected = new InvalidOperationException("serialization failed");
+        var middleware = CreateMiddleware(async ctx =>
+        {
+            ctx.Response.StatusCode = 200;
+            await ctx.Response.WriteAsync("{\"partial\":");
+            throw expected;
+        }, new CapturingLogger(), new RequestResponseLoggingOptions
+        {
+            LogBodies = true,
+        }, isLocal: true);
+
+        var actual = await Should.ThrowAsync<InvalidOperationException>(() => middleware.InvokeAsync(context));
+
+        actual.ShouldBeSameAs(expected);
+        context.Response.Body.ShouldBeSameAs(original);
+        original.Length.ShouldBe(0);
+        context.Response.HasStarted.ShouldBeFalse();
+    }
+
+    /// <summary>
+    /// 記錄讀取失敗後下游仍可讀取原始請求；真正的請求取消保留取消語意。
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Request_read_failure_preserves_payload_or_cancellation_Async(bool canceled)
+    {
+        var context = CreateContext(requestBody: "{}");
+        context.Request.Body = new FailingReadStream();
+        using var cancellation = new CancellationTokenSource();
+        if (canceled)
+        {
+            cancellation.Cancel();
+            context.RequestAborted = cancellation.Token;
+        }
+
+        var calls = 0;
+        var middleware = CreateMiddleware(async ctx =>
+        {
+            calls++;
+            using var reader = new StreamReader(ctx.Request.Body, leaveOpen: true);
+            (await reader.ReadToEndAsync()).ShouldBe("{}");
+            ctx.Response.StatusCode = 204;
+        }, new CapturingLogger(), new RequestResponseLoggingOptions
+        {
+            LogBodies = true,
+        }, isLocal: true);
+
+        if (canceled)
+        {
+            await Should.ThrowAsync<OperationCanceledException>(() => middleware.InvokeAsync(context));
+            calls.ShouldBe(0);
+        }
+        else
+        {
+            await middleware.InvokeAsync(context);
+            calls.ShouldBe(1);
+            context.Response.StatusCode.ShouldBe(204);
+        }
+    }
+
+    private sealed class FailingReadStream : MemoryStream
+    {
+        private bool _failed;
+
+        public FailingReadStream() : base(Encoding.UTF8.GetBytes("{}"))
+        {
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (!_failed)
+            {
+                _failed = true;
+                Position = 1;
+                throw new OperationCanceledException();
+            }
+
+            return await base.ReadAsync(buffer, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// JSON 解析或寫回失敗時省略整份內容，空回應與原始 payload 均不得被記錄流程改變。
+    /// </summary>
+    [Theory]
+    [InlineData("{\"name\":\"\\uD800\"}", false)]
+    [InlineData("{\"\\uD800\":1}", false)]
+    [InlineData("{\"code\":\"123456\",}", false)]
+    [InlineData("{\"name\":\"\\uD800\"}", true)]
+    [InlineData("{\"\\uD800\":1}", true)]
+    [InlineData("{\"code\":\"123456\",}", true)]
+    public async Task Invalid_json_is_omitted_without_changing_response_Async(string body, bool echo)
+    {
+        var logger = new CapturingLogger();
+        var context = CreateContext(requestBody: body);
+        var original = context.Response.Body;
+        var middleware = CreateMiddleware(async ctx =>
+        {
+            using var reader = new StreamReader(ctx.Request.Body, leaveOpen: true);
+            (await reader.ReadToEndAsync()).ShouldBe(body);
+            ctx.Response.StatusCode = echo ? 202 : 204;
+            ctx.Response.Headers["X-Test"] = "unchanged";
+            ctx.Response.ContentType = "application/json";
+            if (echo)
+            {
+                await ctx.Response.WriteAsync(body);
+            }
+        }, logger, new RequestResponseLoggingOptions
+        {
+            LogBodies = true,
+        }, isLocal: true);
+
+        await middleware.InvokeAsync(context);
+
+        context.Response.StatusCode.ShouldBe(echo ? 202 : 204);
+        context.Response.Headers["X-Test"].ToString().ShouldBe("unchanged");
+        context.Response.Body.ShouldBeSameAs(original);
+        original.Position = 0;
+        (await new StreamReader(original).ReadToEndAsync()).ShouldBe(echo ? body : string.Empty);
+        var message = logger.Entries.ShouldHaveSingleItem().Message;
+        message.ShouldContain("(body omitted: sanitize failed)");
+        message.ShouldNotContain("123456");
+        message.ShouldNotContain("\\uD800");
+    }
+
+    /// <summary>
+    /// logger 本身的失敗不得改變成功回應，也不得覆蓋下游的原始例外。
+    /// </summary>
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, true)]
+    public async Task Logger_failure_does_not_change_pipeline_outcome_Async(bool bodies, bool enabledFailure, bool downstreamFailure)
+    {
+        var logger = new CapturingLogger
+        {
+            FailIsEnabled = enabledFailure,
+            FailLog = !enabledFailure,
+        };
+        var expected = new InvalidOperationException("downstream");
+        var context = CreateContext(requestBody: "{}");
+        var original = context.Response.Body;
+        var calls = 0;
+        var middleware = CreateMiddleware(async ctx =>
+        {
+            calls++;
+            if (downstreamFailure)
+            {
+                throw expected;
+            }
+
+            ctx.Response.StatusCode = 202;
+            ctx.Response.Headers["X-Test"] = "unchanged";
+            await ctx.Response.WriteAsync("response-marker");
+        }, logger, new RequestResponseLoggingOptions
+        {
+            LogBodies = bodies,
+        }, isLocal: true);
+
+        if (downstreamFailure)
+        {
+            (await Should.ThrowAsync<InvalidOperationException>(() => middleware.InvokeAsync(context))).ShouldBeSameAs(expected);
+        }
+        else
+        {
+            await middleware.InvokeAsync(context);
+            context.Response.StatusCode.ShouldBe(202);
+            context.Response.Headers["X-Test"].ToString().ShouldBe("unchanged");
+            original.Position = 0;
+            (await new StreamReader(original).ReadToEndAsync()).ShouldBe("response-marker");
+        }
+
+        calls.ShouldBe(1);
+        context.Response.Body.ShouldBeSameAs(original);
+    }
+
+    /// <summary>
+    /// 敏感欄位不論值型別都整欄遮蔽，額外設定也以不分大小寫的精確鍵名比對。
+    /// </summary>
+    [Theory]
+    [InlineData("Codes", "[\"dummy-hidden\"]")]
+    [InlineData("SharedKey", "{\"value\":\"dummy-hidden\"}")]
+    [InlineData("RedeemCode", "123456")]
+    [InlineData("otp", "true")]
+    [InlineData("mfaToken", "null")]
+    [InlineData("AuthenticatorUri", "\"dummy-hidden\"")]
+    [InlineData("privateField", "{\"value\":\"dummy-hidden\"}")]
+    public async Task Sensitive_field_is_replaced_with_one_mask_Async(string field, string value)
+    {
+        var logger = new CapturingLogger();
+        var middleware = CreateMiddleware(
+            async ctx =>
+            {
+                ctx.Response.ContentType = "application/json";
+                await ctx.Response.WriteAsync("{\"" + field + "\":" + value + "}");
+            },
+            logger,
+            new RequestResponseLoggingOptions
+            {
+                LogBodies = true,
+                AdditionalSensitiveFieldNames = ["PRIVATEFIELD"],
+            },
+            isLocal: true);
+
+        await middleware.InvokeAsync(CreateContext(requestBody: "{\"" + field + "\":" + value + "}"));
+
+        var message = logger.Entries.ShouldHaveSingleItem().Message;
+        message.Split("\"" + field + "\": \"***\"").Length.ShouldBe(3);
+        message.ShouldNotContain("dummy-hidden");
+    }
+
+    /// <summary>
+    /// 額外欄位預設為空，form 以精確鍵名遮蔽且完整移除包含空白的值。
+    /// </summary>
+    [Fact]
+    public async Task Additional_form_fields_are_exact_matches_Async()
+    {
+        new RequestResponseLoggingOptions().AdditionalSensitiveFieldNames.ShouldBeEmpty();
+        var logger = new CapturingLogger();
+        var context = CreateContext(requestBody: "PrivateField=dummy hidden&PrivateFieldSuffix=keep-me");
+        context.Request.ContentType = "application/x-www-form-urlencoded";
+        var middleware = CreateMiddleware(
+            ctx => Task.CompletedTask,
+            logger,
+            new RequestResponseLoggingOptions
+            {
+                LogBodies = true,
+                AdditionalSensitiveFieldNames = ["privateField"],
+            },
+            isLocal: true);
+
+        await middleware.InvokeAsync(context);
+
+        var message = logger.Entries.ShouldHaveSingleItem().Message;
+        message.ShouldContain("PrivateField=***&PrivateFieldSuffix=keep-me");
+        message.ShouldNotContain("dummy hidden");
+    }
+
+    /// <summary>
+    /// 請求與回應共用遮蔽規則，且不改變傳給下游或呼叫端的內容。
+    /// </summary>
+    [Theory]
+    [InlineData("application/json", """{"nested":[{"Code":123456,"Codes":["dummy-hidden"],"SharedKey":{"value":"dummy-hidden"},"RedeemCode":"dummy-hidden","AuthenticatorUri":"dummy-hidden"}],"name":"keep-me"}""")]
+    [InlineData("application/json", """[{"recoveryCodes":["dummy-hidden"],"otp":true,"mfaToken":null,"resetToken":42,"accessKey":"dummy-hidden","accessSecret":"dummy-hidden","connectionString":"dummy-hidden","passPhrase":"dummy-hidden","name":"keep-me"}]""")]
+    [InlineData("application/x-www-form-urlencoded; charset=utf-8", "Co%64e=dummy-hidden&Codes=dummy-hidden&Codes=dummy-hidden&SharedKey=dummy-hidden&RedeemCode=dummy-hidden&name=keep-me")]
+    [InlineData("text/plain", "password=dummy-hidden&name=keep-me")]
+    [InlineData("application/json", "{\"password\":\"dummy-hidden\",\"name\":\"keep-me\"")]
+    public async Task Bodies_mask_sensitive_values_and_preserve_payloads_Async(string contentType, string body)
+    {
+        var logger = new CapturingLogger();
+        var context = CreateContext(requestBody: body);
+        context.Request.ContentType = contentType;
+        var middleware = CreateMiddleware(
+            async ctx =>
+            {
+                using var reader = new StreamReader(ctx.Request.Body, leaveOpen: true);
+                (await reader.ReadToEndAsync()).ShouldBe(body);
+                ctx.Response.ContentType = contentType;
+                await ctx.Response.WriteAsync(body);
+            },
+            logger,
+            new RequestResponseLoggingOptions
+            {
+                LogBodies = true,
+            },
+            isLocal: true);
+
+        await middleware.InvokeAsync(context);
+
+        var message = logger.Entries.ShouldHaveSingleItem().Message;
+        message.ShouldNotContain("dummy-hidden");
+        message.ShouldNotContain("123456");
+        if (contentType == "application/json" && !body.EndsWith('}') && !body.EndsWith(']'))
+        {
+            message.ShouldContain("(body omitted: sanitize failed)");
+            message.ShouldNotContain("keep-me");
+        }
+        else
+        {
+            message.ShouldContain("keep-me");
+            message.ShouldContain("***");
+        }
+
+        context.Response.Body.Position = 0;
+        using var responseReader = new StreamReader(context.Response.Body);
+        (await responseReader.ReadToEndAsync()).ShouldBe(body);
+    }
+
+    /// <summary>
+    /// 只有直接位於 error 物件內的 code 保留，避免業務錯誤碼失去診斷價值。
+    /// </summary>
+    [Fact]
+    public async Task Error_code_is_preserved_but_other_codes_are_masked_Async()
+    {
+        var body = """{"Error":{"CODE":"Business:001","details":{"code":"dummy-hidden"},"codes":["dummy-hidden"]},"code":"dummy-hidden","barcode":"keep-me"}""";
+        var logger = new CapturingLogger();
+        var middleware = CreateMiddleware(
+            async ctx =>
+            {
+                ctx.Response.StatusCode = 400;
+                ctx.Response.ContentType = "application/json";
+                await ctx.Response.WriteAsync(body);
+            },
+            logger,
+            new RequestResponseLoggingOptions
+            {
+                LogBodies = true,
+            },
+            isLocal: true);
+
+        await middleware.InvokeAsync(CreateContext());
+
+        var message = logger.Entries.ShouldHaveSingleItem().Message;
+        message.ShouldContain("Business:001");
+        message.ShouldContain("keep-me");
+        message.ShouldNotContain("dummy-hidden");
+    }
+
+    /// <summary>
+    /// 遮蔽長敏感值後才截斷，尾端非敏感欄位仍應可見。
+    /// </summary>
+    [Fact]
+    public async Task Long_sensitive_value_is_masked_before_truncation_Async()
+    {
+        var logger = new CapturingLogger();
+        var body = "{\"Codes\":[\"" + new string('x', 5000) + "\"],\"name\":\"keep-me\"}";
+        var middleware = CreateMiddleware(
+            ctx => Task.CompletedTask,
+            logger,
+            new RequestResponseLoggingOptions
+            {
+                LogBodies = true,
+                MaxBodyLogLength = 100,
+            },
+            isLocal: true);
+
+        await middleware.InvokeAsync(CreateContext(requestBody: body));
+
+        var message = logger.Entries.ShouldHaveSingleItem().Message;
+        message.ShouldContain("\"Codes\": \"***\"");
+        message.ShouldContain("keep-me");
+        message.ShouldNotContain("truncated");
+        message.ShouldNotContain(new string('x', 10));
+    }
+
+    /// <summary>
     /// 攔截輸出的假 logger:收集 (等級, 訊息) 供斷言;IsEnabled 恆真讓等級判定交由斷言驗證。
     /// </summary>
     private sealed class CapturingLogger : ILogger<RequestResponseLoggingMiddleware>
     {
         public List<(LogLevel Level, string Message)> Entries { get; } = new();
+        public bool FailIsEnabled { get; init; }
+        public bool FailLog { get; init; }
 
         IDisposable? ILogger.BeginScope<TState>(TState state)
         {
@@ -37,6 +476,11 @@ public class RequestResponseLoggingMiddlewareTests
 
         public bool IsEnabled(LogLevel logLevel)
         {
+            if (FailIsEnabled)
+            {
+                throw new InvalidOperationException("logger enabled failed");
+            }
+
             return true;
         }
 
@@ -47,6 +491,11 @@ public class RequestResponseLoggingMiddlewareTests
             Exception? exception,
             Func<TState, Exception?, string> formatter)
         {
+            if (FailLog)
+            {
+                throw new InvalidOperationException("logger write failed");
+            }
+
             Entries.Add((logLevel, formatter(state, exception)));
         }
     }
@@ -478,7 +927,9 @@ public class RequestResponseLoggingMiddlewareTests
             new RequestResponseLoggingOptions { LogBodies = true, MaxBodyLogLength = 16 },
             isLocal: true);
 
-        await middleware.InvokeAsync(CreateContext(requestBody: new string('x', 200)));
+        var context = CreateContext(requestBody: new string('x', 200));
+        context.Request.ContentType = "text/plain";
+        await middleware.InvokeAsync(context);
 
         var message = logger.Entries.ShouldHaveSingleItem().Message;
         message.ShouldContain("(truncated, total length: 200)");
