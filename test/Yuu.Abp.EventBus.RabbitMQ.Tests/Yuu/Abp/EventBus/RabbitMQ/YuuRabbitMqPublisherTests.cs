@@ -26,16 +26,16 @@ using Xunit;
 namespace Yuu.Abp.EventBus.RabbitMQ.Tests;
 
 /// <summary>
-/// 規格 §2.4「Admin 既有行為全部納入」＋「寫死改選項」：發布端的 broker 身分（UserId 取自 <c>RabbitMq:Username</c>）、
+/// 規格 §2.4「既有行為全部納入」＋「寫死改選項」：發布端的 broker 身分（UserId 取自 <c>RabbitMq:Username</c>）、
 /// 強制路由前綴（mandatory publish）、單筆與批次 publisher confirms、啟動時被動確認 exchange、API 角色不連 broker、
 /// 依服務提供的拓撲 JSON 與退役清單建立／清除（<c>RabbitMq:ProvisionTopology</c>）。
-/// 逐案對照 Admin <c>AdminPublisherIdentityTests</c>；transport 用替身，不冒充真 broker 證據（真 broker 見 <see cref="YuuRabbitMqBrokerTests"/>）。
+/// transport 用替身，不冒充真 broker 證據（真 broker 見 <see cref="YuuRabbitMqBrokerTests"/>）。
 /// </summary>
 public class YuuRabbitMqPublisherTests
 {
     public const string Exchange = "yuu-test-business-events-v1";
     public const string ClientQueue = "yuu-test-business-events-v1";
-    public const string MandatoryPrefix = "K2.Test.";
+    public const string MandatoryPrefix = "Yuu.Test.";
 
     public const string TopologyJson = """
         {
@@ -48,16 +48,16 @@ public class YuuRabbitMqPublisherTests
             { "name": "yuu-test-audit-v1", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } }
           ],
           "bindings": [
-            { "source": "yuu-test-business-events-v1", "destination": "yuu-test-business-events-v1", "destination_type": "queue", "routing_key": "K2.Test.Ping.v1", "arguments": {} },
-            { "source": "yuu-test-business-events-v1", "destination": "yuu-test-audit-v1", "destination_type": "queue", "routing_key": "K2.Test.Ping.v1", "arguments": {} },
-            { "source": "yuu-test-peer-events-v1", "destination": "yuu-test-business-events-v1", "destination_type": "queue", "routing_key": "K2.Test.PeerPing.v1", "arguments": {} }
+            { "source": "yuu-test-business-events-v1", "destination": "yuu-test-business-events-v1", "destination_type": "queue", "routing_key": "Yuu.Test.Ping.v1", "arguments": {} },
+            { "source": "yuu-test-business-events-v1", "destination": "yuu-test-audit-v1", "destination_type": "queue", "routing_key": "Yuu.Test.Ping.v1", "arguments": {} },
+            { "source": "yuu-test-peer-events-v1", "destination": "yuu-test-business-events-v1", "destination_type": "queue", "routing_key": "Yuu.Test.PeerPing.v1", "arguments": {} }
           ]
         }
         """;
 
     [Theory]
-    [InlineData("K2.Test.Ping.v1")]
-    [InlineData("K2.Test.CloudOperationRequested.v1")]
+    [InlineData("Yuu.Test.Ping.v1")]
+    [InlineData("Yuu.Test.CloudOperationRequested.v1")]
     public async Task Prefixed_events_carry_broker_publisher_identity_require_route_and_preserve_delivery(string eventName)
     {
         var channel = Substitute.For<IChannel>();
@@ -94,8 +94,8 @@ public class YuuRabbitMqPublisherTests
     /// </summary>
     [Theory]
     [InlineData("Volo.Abp.Users.User.Created")]
-    [InlineData("Clouds.AdminLedgerEntry.v1")]
-    [InlineData("k2.test.lowercase.v1")]
+    [InlineData("Other.LedgerEntry.v1")]
+    [InlineData("yuu.test.lowercase.v1")]
     public async Task Events_outside_configured_prefixes_do_not_require_route(string eventName)
     {
         var channel = Substitute.For<IChannel>();
@@ -126,13 +126,13 @@ public class YuuRabbitMqPublisherTests
                 published.Add((call.ArgAt<string>(1), call.ArgAt<bool>(2)));
                 return ValueTask.CompletedTask;
             });
-        var bus = new Publisher(channel, "yuu-test-publisher", prefixes: ["K2.Test.", "K2.Other."]);
+        var bus = new Publisher(channel, "yuu-test-publisher", prefixes: ["Yuu.Test.", "Yuu.Other."]);
 
-        await bus.SendAsync("K2.Test.A.v1", [1], Guid.NewGuid(), new());
-        await bus.SendAsync("K2.Other.B.v1", [1], Guid.NewGuid(), new());
+        await bus.SendAsync("Yuu.Test.A.v1", [1], Guid.NewGuid(), new());
+        await bus.SendAsync("Yuu.Other.B.v1", [1], Guid.NewGuid(), new());
         await bus.SendAsync("Volo.Abp.C", [1], Guid.NewGuid(), new());
 
-        published.ShouldBe([("K2.Test.A.v1", true), ("K2.Other.B.v1", true), ("Volo.Abp.C", false)]);
+        published.ShouldBe([("Yuu.Test.A.v1", true), ("Yuu.Other.B.v1", true), ("Volo.Abp.C", false)]);
     }
 
     [Fact]
@@ -150,13 +150,13 @@ public class YuuRabbitMqPublisherTests
         OutgoingEventInfo[] events =
         [
             new(Guid.NewGuid(), "Volo.Abp.Users.User.Created", [1], DateTime.UtcNow),
-            new(Guid.NewGuid(), "K2.Test.Ping.v1", [2], DateTime.UtcNow)
+            new(Guid.NewGuid(), "Yuu.Test.Ping.v1", [2], DateTime.UtcNow)
         ];
         var bus = new Publisher(channel, "yuu-test-publisher", pool);
 
         await bus.PublishManyFromOutboxAsync(events, new OutboxConfig("isolated"));
 
-        published.ShouldBe([("Volo.Abp.Users.User.Created", false), ("K2.Test.Ping.v1", true)]);
+        published.ShouldBe([("Volo.Abp.Users.User.Created", false), ("Yuu.Test.Ping.v1", true)]);
         bus.Sent.Count.ShouldBe(2);
     }
 
@@ -168,7 +168,7 @@ public class YuuRabbitMqPublisherTests
         var channel = Substitute.For<IChannel>();
         var bus = new Publisher(channel, userName);
 
-        await Should.ThrowAsync<InvalidOperationException>(() => bus.SendAsync("K2.Test.Ping.v1", [1], Guid.NewGuid(), new()));
+        await Should.ThrowAsync<InvalidOperationException>(() => bus.SendAsync("Yuu.Test.Ping.v1", [1], Guid.NewGuid(), new()));
 
         await channel.DidNotReceiveWithAnyArgs().BasicPublishAsync("", "", false,
             new BasicProperties(), ReadOnlyMemory<byte>.Empty, CancellationToken.None);
@@ -190,7 +190,7 @@ public class YuuRabbitMqPublisherTests
             });
         var bus = new Publisher(channel, "yuu-test-publisher", pool);
 
-        await bus.SendSingleAsync("K2.Test.Ping.v1", [1], Guid.NewGuid());
+        await bus.SendSingleAsync("Yuu.Test.Ping.v1", [1], Guid.NewGuid());
 
         options.ShouldNotBeNull();
         options.PublisherConfirmationsEnabled.ShouldBeTrue();
@@ -209,7 +209,7 @@ public class YuuRabbitMqPublisherTests
             .Returns(_ => new ValueTask(confirmation.Task));
         var bus = new Publisher(channel, "yuu-test-publisher");
 
-        var send = bus.SendAsync("K2.Test.Ping.v1", [1], Guid.NewGuid(), new());
+        var send = bus.SendAsync("Yuu.Test.Ping.v1", [1], Guid.NewGuid(), new());
         send.IsCompleted.ShouldBeFalse();
         if (fail)
         {
@@ -249,8 +249,8 @@ public class YuuRabbitMqPublisherTests
             });
         OutgoingEventInfo[] events =
         [
-            new(Guid.NewGuid(), "K2.Test.Ping.v1", [1, 2], DateTime.UtcNow),
-            new(Guid.NewGuid(), "K2.Test.Pong.v1", [3, 4], DateTime.UtcNow)
+            new(Guid.NewGuid(), "Yuu.Test.Ping.v1", [1, 2], DateTime.UtcNow),
+            new(Guid.NewGuid(), "Yuu.Test.Pong.v1", [3, 4], DateTime.UtcNow)
         ];
         foreach (var outgoing in events)
         {
@@ -380,7 +380,7 @@ public class YuuRabbitMqPublisherTests
     }
 
     /// <summary>
-    /// <c>RabbitMq:ProvisionTopology=true</c>（缺鍵時同 Admin 預設 true）：背景角色依服務提供的 JSON 宣告全部 exchange／queue／binding、
+    /// <c>RabbitMq:ProvisionTopology=true</c>（缺鍵時預設 true）：背景角色依服務提供的 JSON 宣告全部 exchange／queue／binding、
     /// 刪除服務列出的退役 exchange，完成後才被動檢查並交框架建立 consumer；API 角色仍不連 broker。
     /// </summary>
     [Theory]
@@ -416,9 +416,9 @@ public class YuuRabbitMqPublisherTests
             .Select(c => ((string)c.Args[0]!, (string)c.Args[1]!, (string)c.Args[2]!)).OrderBy(x => x).ToList();
         bindings.ShouldBe(new[]
         {
-            ("yuu-test-audit-v1", "yuu-test-business-events-v1", "K2.Test.Ping.v1"),
-            ("yuu-test-business-events-v1", "yuu-test-business-events-v1", "K2.Test.Ping.v1"),
-            ("yuu-test-business-events-v1", "yuu-test-peer-events-v1", "K2.Test.PeerPing.v1"),
+            ("yuu-test-audit-v1", "yuu-test-business-events-v1", "Yuu.Test.Ping.v1"),
+            ("yuu-test-business-events-v1", "yuu-test-business-events-v1", "Yuu.Test.Ping.v1"),
+            ("yuu-test-business-events-v1", "yuu-test-peer-events-v1", "Yuu.Test.PeerPing.v1"),
         }.OrderBy(x => x).ToList());
         calls.Where(c => c.Name == "ExchangeDeleteAsync").Select(c => (string)c.Args[0]!).ShouldBe(["yuu-test-retired-v0"]);
         calls.ShouldNotContain(c => c.Name == "QueueDeleteAsync");

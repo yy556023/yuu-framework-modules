@@ -31,8 +31,7 @@ namespace Yuu.Abp.EntityFrameworkCore.Tests.DistributedEvents;
 /// <summary>
 /// 規格 §2.1「Inbox 只清成功列、保留 Discarded」「失敗事件重送：Discarded → Pending 的領域服務」與 §2.4
 /// 「Inbox 清理類別放進既有 Yuu.Abp.EntityFrameworkCore（泛型 DbContext）」。真 SQLite、真 ABP Inbox 資料表。
-/// 對照 Admin <c>AdminEventInboxTests</c>（<c>AdminEventInbox</c>、<c>EfCoreFailedDistributedEventStore</c>）；
-/// Admin 專屬的帳務追查欄位與 VM 通知連動不在套件範圍。
+/// 服務專屬的追查欄位與通知連動不在套件範圍。
 /// </summary>
 public sealed class YuuEventInboxTests : IAsyncLifetime
 {
@@ -136,7 +135,7 @@ public sealed class YuuEventInboxTests : IAsyncLifetime
 
         count.ShouldBe(2);
         all.Select(x => x.Id).ShouldBe([earlier, later]);
-        all[0].EventName.ShouldBe("K2.Test.Event.v1");
+        all[0].EventName.ShouldBe("Yuu.Test.Event.v1");
         all[0].RetryCount.ShouldBe(3);
         all[0].HandledTime.ShouldBe(now.AddDays(-2));
         page.Select(x => x.Id).ShouldBe([later]);
@@ -184,7 +183,7 @@ public sealed class YuuEventInboxTests : IAsyncLifetime
         await WithUnitOfWorkAsync(async () =>
         {
             var db = await DbAsync();
-            var row = new IncomingEventRecord(new IncomingEventInfo(id, messageId ?? id.ToString("N"), "K2.Test.Event.v1",
+            var row = new IncomingEventRecord(new IncomingEventInfo(id, messageId ?? id.ToString("N"), "Yuu.Test.Event.v1",
                 System.Text.Encoding.UTF8.GetBytes(payload), created));
             row.RetryCount = retryCount;
             if (status == IncomingEventStatus.Processed)

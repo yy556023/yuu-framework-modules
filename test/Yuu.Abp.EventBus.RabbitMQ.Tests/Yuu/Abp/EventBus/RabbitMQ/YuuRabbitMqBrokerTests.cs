@@ -61,7 +61,7 @@ public sealed class YuuRabbitMqBrokerTests : IAsyncLifetime
         (await _vhost.QueueExistsAsync(YuuRabbitMqPublisherTests.ClientQueue)).ShouldBeTrue();
         (await _vhost.QueueExistsAsync(AuditQueue)).ShouldBeTrue();
         (await _vhost.ExchangeExistsAsync(RetiredExchange)).ShouldBeFalse();
-        (await PublishAndReadAuditAsync("K2.Test.Ping.v1")).ShouldBeTrue("binding from JSON should route to the audit queue");
+        (await PublishAndReadAuditAsync("Yuu.Test.Ping.v1")).ShouldBeTrue("binding from JSON should route to the audit queue");
     }
 
     /// <summary>

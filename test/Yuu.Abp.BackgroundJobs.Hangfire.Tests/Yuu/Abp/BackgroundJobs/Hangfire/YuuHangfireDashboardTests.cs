@@ -34,7 +34,7 @@ namespace Yuu.Abp.BackgroundJobs.Hangfire.Tests;
 /// 規格 §2.1「儀表板：路徑與權限名稱由服務提供，套件只負責接 AbpHangfireAuthorizationFilter」。
 /// 以 TestServer 起真 ABP ASP.NET Core 應用、真 PostgreSQL Hangfire storage，從 HTTP 外部觀察：
 /// 服務指定路徑才有儀表板、未登入 401、已登入缺權限 403、具權限 200，且權限檢查用的正是服務提供的權限名稱。
-/// （K2.Ops 本批不掛儀表板，見 §2.4；此處只驗套件介面。）
+/// 此處只驗套件介面。
 /// </summary>
 [Collection(HangfireStaticStateCollection.Name)]
 public sealed class YuuHangfireDashboardTests : IAsyncLifetime

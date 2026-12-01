@@ -17,7 +17,7 @@ using Yuu.Serilog.Seq.Extensions;
 namespace Yuu.Serilog.Seq;
 
 /// <summary>
-/// OPS-LOG-EVENT-SIZE-01（2026-10-19）：EF 樂觀併發例外的 Error 事件必須小於 Seq sink 預設 256 KB 上限，
+/// 2026-10-19：EF 樂觀併發例外的 Error 事件必須小於 Seq sink 預設 256 KB 上限，
 /// 且不得把實體欄位值序列化進事件。只驗 Serilog 設定本身，不啟動 Host、不連資料庫（InMemory provider 只用來建 change tracker）。
 /// </summary>
 public class YuuSerilogExceptionExtensionsTests

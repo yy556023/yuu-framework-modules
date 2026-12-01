@@ -26,12 +26,12 @@ public sealed class HangfireStaticStateCollection
 
 /// <summary>
 /// 一次性的本機 PostgreSQL 測試資料庫：名稱帶亂數、測試結束 DROP ... WITH (FORCE)。
-/// 管理連線來自環境變數 <see cref="ConnectionEnvVar"/>（指向本機 PostgreSQL 的 postgres 管理庫，沿用 K2.Ops 驗收測試同名變數），
+/// 管理連線來自環境變數 <see cref="ConnectionEnvVar"/>（指向本機 PostgreSQL 的 postgres 管理庫），
 /// 不讀任何服務的 appsettings；密碼不輸出。
 /// </summary>
 public sealed class PostgresTestDatabase : IAsyncDisposable
 {
-    public const string ConnectionEnvVar = "CLOUDS_TEST_PG_CONNECTION";
+    public const string ConnectionEnvVar = "YUU_TEST_PG_CONNECTION";
 
     private readonly NpgsqlConnectionStringBuilder _admin;
 

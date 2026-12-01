@@ -17,7 +17,6 @@ namespace Yuu.Abp.BackgroundJobs.Hangfire.Tests;
 /// 規格 §2.1「重試政策」與 §2.4「標記要能穿透 HangfirePeriodicBackgroundWorkerAdapter」：
 /// 移除 Hangfire 內建全域 AutomaticRetry（預設 10 次），改由單一 filter provider 依 job 型別決定次數——
 /// 一般工作 3 次、標記 <see cref="CloudSyncJobAttribute"/> 的工作 0 次，兩個次數可設定。
-/// 對照 Admin <c>CloudScheduledJobRetryPolicyTests</c>／<c>CloudScheduledJobRetryPolicyHostCompositionTests</c>。
 /// </summary>
 /// <remarks>
 /// 以 Hangfire 自己的 <see cref="JobFilterProviders.Providers"/> 解析實際生效的 filter，不啟動 server、不連 storage。
@@ -126,7 +125,7 @@ public sealed class YuuHangfireRetryPolicyTests : IDisposable
     }
 
     /// <summary>
-    /// 政策以全域範圍提供；job 方法上明確標的 AutomaticRetry 依 Hangfire 慣例仍然優先（與 Admin 相同）。
+    /// 政策以全域範圍提供；job 方法上明確標的 AutomaticRetry 依 Hangfire 慣例仍然優先。
     /// </summary>
     [Fact]
     public void Explicit_method_level_retry_attribute_still_overrides_the_policy()

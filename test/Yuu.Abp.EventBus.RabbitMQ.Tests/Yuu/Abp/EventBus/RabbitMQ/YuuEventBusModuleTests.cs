@@ -26,7 +26,6 @@ namespace Yuu.Abp.EventBus.RabbitMQ.Tests;
 /// 規格 §2.1／§2.4 <c>Yuu.Abp.EventBus.RabbitMQ</c> 模組接線：替換 ABP 事件匯流排與 Inbox 處理器、Inbox／Outbox 預設
 /// （RetryLater、最多 3 次、批次發送）、Outbox 發送／Inbox 處理跟角色開關連動、<c>RabbitMq:*</c> 連線設定；
 /// API 角色的事件只寫 Outbox、完全不碰 broker（連線池與 consumer factory 以替身觀察）。
-/// 對照 Admin <c>AdminMessagingModule</c>、<c>AdminEntityFrameworkCoreModule</c> 第 96–118 行。
 /// </summary>
 public class YuuEventBusModuleTests
 {
@@ -52,7 +51,7 @@ public class YuuEventBusModuleTests
     }
 
     /// <summary>
-    /// 服務只宣告 box（未自行設定旗標）；缺鍵視同 API 角色（Admin fail-safe）。
+    /// 服務只宣告 box（未自行設定旗標）；缺鍵視同 API 角色（fail-safe）。
     /// </summary>
     [Theory]
     [InlineData(null, false)]
@@ -184,7 +183,7 @@ public sealed record TransportOverride(IConnectionPool Pool, IRabbitMqMessageCon
 [EventName(EventName)]
 public class YuuTestPingEto
 {
-    public const string EventName = "K2.Test.Ping.v1";
+    public const string EventName = "Yuu.Test.Ping.v1";
 
     public Guid Marker { get; set; }
 }

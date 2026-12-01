@@ -10,7 +10,7 @@ namespace Yuu.Serilog.Seq.Exceptions;
 
 /// <summary>
 /// 包裝 Serilog.Exceptions 的 <see cref="ExceptionEnricher"/>，讓 <see cref="DbUpdateException"/> 的衍生型別也走
-/// <see cref="DbUpdateExceptionSummaryDestructurer"/>（OPS-LOG-EVENT-SIZE-01，2026-10-19）。
+/// <see cref="DbUpdateExceptionSummaryDestructurer"/>（2026-10-19）。
 /// <para>
 /// 原因：<see cref="ExceptionEnricher"/> 建構時把各解構器的 <c>TargetTypes</c> 放進以型別為鍵的字典，查找用
 /// <c>exception.GetType()</c> 精確比對，不看繼承鏈；provider 或應用程式自訂的 <see cref="DbUpdateException"/> 子類別

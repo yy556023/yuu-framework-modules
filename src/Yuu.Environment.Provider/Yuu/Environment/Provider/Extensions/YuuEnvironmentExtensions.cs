@@ -10,7 +10,7 @@ public static class YuuEnvironmentExtensions
 {
     /// <summary>
     /// 環境名稱包含 local（不分大小寫）才算 local。
-    /// 決定:空環境名不算 local,對齊 K2m,2026-10-29 使用者拍板
+    /// 決定:空環境名不算 local,2026-10-29 使用者拍板
     ///
     /// <para>
     /// 提供字串多載，是因為有些情境拿不到 <see cref="IHostEnvironment"/>：

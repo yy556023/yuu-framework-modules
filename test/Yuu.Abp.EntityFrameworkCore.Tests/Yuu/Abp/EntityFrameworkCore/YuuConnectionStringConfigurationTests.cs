@@ -37,7 +37,7 @@ public class YuuConnectionStringConfigurationTests
 
         configuration.GetSection("ConnectionStrings").GetChildren().Count().ShouldBe(3);
         configuration.GetConnectionString("Default").ShouldBe(
-            "Host=localhost;Port=5432;Database=clouds;Username=runtime;Password=dummy;" +
+            "Host=localhost;Port=5432;Database=app;Username=runtime;Password=dummy;" +
             "Include Error Detail=true;Pooling=true;Maximum Pool Size=100");
         configuration.GetConnectionString("Hangfire").ShouldBe(
             "Host=jobs-host;Port=5433;Database=hangfire_admin;Username=jobs_admin;Password=dummy_admin;Include Error Detail=false;");
@@ -82,7 +82,7 @@ public class YuuConnectionStringConfigurationTests
     [InlineData(" dummy ")]
     public void Should_Quote_And_RoundTrip_Password(string password)
     {
-        var options = new YuuDatabaseConnectionOptions { Provider = YuuDatabaseProvider.PostgreSql, Host = "localhost", Database = "clouds", Username = "runtime", Password = password };
+        var options = new YuuDatabaseConnectionOptions { Provider = YuuDatabaseProvider.PostgreSql, Host = "localhost", Database = "app", Username = "runtime", Password = password };
         var connectionString = YuuConnectionStringBuilder.Build("Default", options);
 
         connectionString.ShouldContain("Password=\"");
@@ -93,11 +93,11 @@ public class YuuConnectionStringConfigurationTests
     [Fact]
     public void Should_Allow_Empty_Password_And_Use_Defaults()
     {
-        var options = new YuuDatabaseConnectionOptions { Provider = YuuDatabaseProvider.PostgreSql, Host = "localhost", Database = "clouds", Username = "runtime" };
+        var options = new YuuDatabaseConnectionOptions { Provider = YuuDatabaseProvider.PostgreSql, Host = "localhost", Database = "app", Username = "runtime" };
 
         options.Port.ShouldBeNull();
         YuuConnectionStringBuilder.Build("Default", options).ShouldBe(
-            "Host=localhost;Port=5432;Database=clouds;Username=runtime;Password=;Include Error Detail=false;");
+            "Host=localhost;Port=5432;Database=app;Username=runtime;Password=;Include Error Detail=false;");
     }
 
     [Fact]
@@ -179,7 +179,7 @@ public class YuuConnectionStringConfigurationTests
         try
         {
             File.WriteAllText(Path.Combine(directory, "appsettings.json"),
-                """{"Databases":{"Default":{"Provider":"PostgreSql","Host":"localhost","Port":5433,"Database":"clouds"}}}""");
+                """{"Databases":{"Default":{"Provider":"PostgreSql","Host":"localhost","Port":5433,"Database":"app"}}}""");
             File.WriteAllText(Path.Combine(directory, "appsettings.secrets.json"),
                 """{"Databases":{"Default":{"Username":"runtime","Password":"dummy"}}}""");
             var configuration = new ConfigurationBuilder().SetBasePath(directory)
@@ -189,7 +189,7 @@ public class YuuConnectionStringConfigurationTests
             using var configurationLifetime = (IDisposable)configuration;
 
             configuration.GetConnectionString("Default").ShouldBe(
-                "Host=localhost;Port=5433;Database=clouds;Username=runtime;Password=dummy;Include Error Detail=false;");
+                "Host=localhost;Port=5433;Database=app;Username=runtime;Password=dummy;Include Error Detail=false;");
         }
         finally
         {
@@ -203,7 +203,7 @@ public class YuuConnectionStringConfigurationTests
         var values = CreateSettings().ToDictionary(pair => pair.Key.Replace("Databases:", "Custom:"), pair => pair.Value);
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).AddYuuConnectionStrings("Custom").Build();
 
-        configuration.GetConnectionString("Default").ShouldNotBeNull().ShouldContain("Database=clouds;");
+        configuration.GetConnectionString("Default").ShouldNotBeNull().ShouldContain("Database=app;");
     }
 
     [Fact]
@@ -215,7 +215,7 @@ public class YuuConnectionStringConfigurationTests
             .Build();
 
         host.Services.GetRequiredService<IConfiguration>().GetConnectionString("Default").ShouldBe(
-            "Host=localhost;Port=5432;Database=clouds;Username=runtime;Password=dummy;Include Error Detail=false;");
+            "Host=localhost;Port=5432;Database=app;Username=runtime;Password=dummy;Include Error Detail=false;");
     }
 
     private static Dictionary<string, string?> CreateSettings()
@@ -226,7 +226,7 @@ public class YuuConnectionStringConfigurationTests
             ["Databases:Default:Host"] = "localhost",
             ["Databases:Default:Username"] = "runtime",
             ["Databases:Default:Password"] = "dummy",
-            ["Databases:Default:Database"] = "clouds"
+            ["Databases:Default:Database"] = "app"
         };
     }
 }

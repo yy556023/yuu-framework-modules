@@ -10,7 +10,7 @@ namespace Yuu.Serilog.Seq.Exceptions;
 
 /// <summary>
 /// EF Core <see cref="DbUpdateException"/>（含 <see cref="DbUpdateConcurrencyException"/>）的精簡解構器
-/// （OPS-LOG-EVENT-SIZE-01，2026-10-19；原在 clouds-admin-api Host，因 User Host 同樣有 OpenIddict token 洩漏風險而上移到框架）。
+/// （2026-10-19；多個 Host 都有 OpenIddict token 洩漏風險，因此放在框架）。
 /// <para>
 /// 根因：Serilog.Exceptions 預設以反射解構未知例外型別，會沿 <see cref="DbUpdateException.Entries"/> 走進
 /// <see cref="EntityEntry"/> 的 <c>Entity</c>（整筆欄位值，OpenIddictToken 甚至含 token payload）、

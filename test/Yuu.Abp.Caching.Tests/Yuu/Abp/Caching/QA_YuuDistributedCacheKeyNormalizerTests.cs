@@ -17,8 +17,7 @@ namespace Yuu.Abp.Caching.Tests;
 /*
  * =====================================================================================================================
  * Yuu.Abp.Caching 對外契約（QA 2026-11-27；本段是本檔測試的唯一契約來源，實作與此不符時停下回報，不改測試）。
- * 規格：k2-ops docs/plans/own-settings-audit.md §3.1、§5 第 2 點；規則本文：k2-ops .claude/topics/architecture.md
- * 「Redis 鍵與前綴命名」方案 A（Yuu 2026-11-27）。ABP 預設行為依據 ABP 10.6.0 DistributedCacheKeyNormalizer.cs:21-31。
+ * 規則：「Redis 鍵與前綴命名」方案 A（2026-11-27）。ABP 預設行為依據 ABP 10.6.0 DistributedCacheKeyNormalizer.cs:21-31。
  * ---------------------------------------------------------------------------------------------------------------------
  * CK1 載入 YuuAbpCachingModule 後，DI 解析到的 IDistributedCacheKeyNormalizer 為 YuuDistributedCacheKeyNormalizer（替換 ABP 預設）。
  * CK2 快取名稱在 YuuDistributedCacheKeyOptions.SharedCacheNames 內 → "c:{CacheName},k:{AbpDistributedCacheOptions.KeyPrefix}{Key}"。
@@ -37,8 +36,8 @@ namespace Yuu.Abp.Caching.Tests;
 /// <summary>CK1～CK6：<see cref="YuuDistributedCacheKeyNormalizer"/> 與 <see cref="YuuDistributedCacheKeyOptions"/> 的對外行為。</summary>
 public sealed class QA_YuuDistributedCacheKeyNormalizerTests
 {
-    private const string QACK_SharedPrefix = "k2_permissions:";
-    private const string QACK_OwnPrefix = "k2_ops:";
+    private const string QACK_SharedPrefix = "yuu_permissions:";
+    private const string QACK_OwnPrefix = "yuu_app:";
     private const string QACK_SharedName = "Qa.Shared.Grant";
     private const string QACK_OwnName = "Qa.Own.Setting";
 
@@ -57,8 +56,8 @@ public sealed class QA_YuuDistributedCacheKeyNormalizerTests
     {
         using var app = await QACK_StartAsync(QACK_OwnPrefix, QACK_SharedName);
 
-        QACK_Normalize(app, "pn:R,pk:admin,n:K2.Ops.CloudAccounts", QACK_SharedName, ignoreMultiTenancy: true)
-            .ShouldBe("c:Qa.Shared.Grant,k:k2_permissions:pn:R,pk:admin,n:K2.Ops.CloudAccounts");
+        QACK_Normalize(app, "pn:R,pk:admin,n:Yuu.App.Accounts", QACK_SharedName, ignoreMultiTenancy: true)
+            .ShouldBe("c:Qa.Shared.Grant,k:yuu_permissions:pn:R,pk:admin,n:Yuu.App.Accounts");
     }
 
     /// <summary>CK3：共用清單外的快取用本服務 OwnKeyPrefix。</summary>
@@ -68,7 +67,7 @@ public sealed class QA_YuuDistributedCacheKeyNormalizerTests
         using var app = await QACK_StartAsync(QACK_OwnPrefix, QACK_SharedName);
 
         QACK_Normalize(app, "pn:G,pk:,n:Abp.Localization.DefaultLanguage", QACK_OwnName, ignoreMultiTenancy: false)
-            .ShouldBe("c:Qa.Own.Setting,k:k2_ops:pn:G,pk:,n:Abp.Localization.DefaultLanguage");
+            .ShouldBe("c:Qa.Own.Setting,k:yuu_app:pn:G,pk:,n:Abp.Localization.DefaultLanguage");
     }
 
     /// <summary>CK3：共用清單比對區分大小寫，大小寫不同視為不在清單。</summary>
@@ -77,7 +76,7 @@ public sealed class QA_YuuDistributedCacheKeyNormalizerTests
     {
         using var app = await QACK_StartAsync(QACK_OwnPrefix, QACK_SharedName);
 
-        QACK_Normalize(app, "x", "qa.shared.grant", ignoreMultiTenancy: true).ShouldBe("c:qa.shared.grant,k:k2_ops:x");
+        QACK_Normalize(app, "x", "qa.shared.grant", ignoreMultiTenancy: true).ShouldBe("c:qa.shared.grant,k:yuu_app:x");
     }
 
     /// <summary>CK3：空的共用清單時，所有具名快取都用本服務前綴（不會退回整體 KeyPrefix）。</summary>
@@ -86,7 +85,7 @@ public sealed class QA_YuuDistributedCacheKeyNormalizerTests
     {
         using var app = await QACK_StartAsync(QACK_OwnPrefix);
 
-        QACK_Normalize(app, "x", QACK_SharedName, ignoreMultiTenancy: true).ShouldBe("c:Qa.Shared.Grant,k:k2_ops:x");
+        QACK_Normalize(app, "x", QACK_SharedName, ignoreMultiTenancy: true).ShouldBe("c:Qa.Shared.Grant,k:yuu_app:x");
     }
 
     /// <summary>CK4：有租戶且不忽略多租戶時，共用與自有兩種鍵都照 ABP 加 "t:{id}," 前段。</summary>
@@ -99,9 +98,9 @@ public sealed class QA_YuuDistributedCacheKeyNormalizerTests
         using (app.ServiceProvider.GetRequiredService<ICurrentTenant>().Change(tenantId))
         {
             QACK_Normalize(app, "x", QACK_SharedName, ignoreMultiTenancy: false)
-                .ShouldBe($"t:{tenantId},c:Qa.Shared.Grant,k:k2_permissions:x");
+                .ShouldBe($"t:{tenantId},c:Qa.Shared.Grant,k:yuu_permissions:x");
             QACK_Normalize(app, "y", QACK_OwnName, ignoreMultiTenancy: false)
-                .ShouldBe($"t:{tenantId},c:Qa.Own.Setting,k:k2_ops:y");
+                .ShouldBe($"t:{tenantId},c:Qa.Own.Setting,k:yuu_app:y");
         }
     }
 
@@ -113,8 +112,8 @@ public sealed class QA_YuuDistributedCacheKeyNormalizerTests
 
         using (app.ServiceProvider.GetRequiredService<ICurrentTenant>().Change(Guid.NewGuid()))
         {
-            QACK_Normalize(app, "x", QACK_SharedName, ignoreMultiTenancy: true).ShouldBe("c:Qa.Shared.Grant,k:k2_permissions:x");
-            QACK_Normalize(app, "y", QACK_OwnName, ignoreMultiTenancy: true).ShouldBe("c:Qa.Own.Setting,k:k2_ops:y");
+            QACK_Normalize(app, "x", QACK_SharedName, ignoreMultiTenancy: true).ShouldBe("c:Qa.Shared.Grant,k:yuu_permissions:x");
+            QACK_Normalize(app, "y", QACK_OwnName, ignoreMultiTenancy: true).ShouldBe("c:Qa.Own.Setting,k:yuu_app:y");
         }
     }
 
@@ -146,8 +145,8 @@ public sealed class QA_YuuDistributedCacheKeyNormalizerTests
         await app.ServiceProvider.GetRequiredService<IDistributedCache<QACK_AttributedCacheItem>>().SetAsync("k2", new QACK_AttributedCacheItem { Value = "b" });
 
         var plainName = CacheNameAttribute.GetCacheName(typeof(QACK_PlainCacheItem));
-        recorder.Keys.ShouldContain($"c:{plainName},k:k2_permissions:k1");
-        recorder.Keys.ShouldContain("c:Qa.Attributed.Name,k:k2_ops:k2");
+        recorder.Keys.ShouldContain($"c:{plainName},k:yuu_permissions:k1");
+        recorder.Keys.ShouldContain("c:Qa.Attributed.Name,k:yuu_app:k2");
     }
 
     /// <summary>CK6：OwnKeyPrefix 未設定、空字串、只有空白 → 應用程式建立或初始化即失敗，訊息指出 OwnKeyPrefix。</summary>

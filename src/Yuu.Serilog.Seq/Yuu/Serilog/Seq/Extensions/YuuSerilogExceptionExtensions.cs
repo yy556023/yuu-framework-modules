@@ -4,7 +4,7 @@ using Yuu.Serilog.Seq.Exceptions;
 namespace Yuu.Serilog.Seq.Extensions;
 
 /// <summary>
-/// Serilog 例外事件瘦身設定（OPS-LOG-EVENT-SIZE-01，2026-10-19；自 clouds-admin-api 上移，Admin／User Host 共用）。
+/// Serilog 例外事件瘦身設定（2026-10-19；各 Host 共用）。
 /// <para>
 /// 三層處理，缺一層都可能讓 Seq 再次收到「Event JSON representation exceeds the byte size limit」占位事件：
 /// <list type="number">

@@ -18,7 +18,7 @@ public class EnvironmentConfigurationCollection;
 public class EnvironmentConfigurationBehaviorTests
 {
     /// <summary>
-    /// 空環境名不算 local，但設定載入仍與 K2m 一致：不新增環境檔來源。
+    /// 空環境名不算 local，但設定載入同樣不新增環境檔來源。
     /// </summary>
     [Theory]
     [InlineData(null)]

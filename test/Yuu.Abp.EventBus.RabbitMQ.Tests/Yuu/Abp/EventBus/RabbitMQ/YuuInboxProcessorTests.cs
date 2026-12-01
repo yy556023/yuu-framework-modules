@@ -24,7 +24,7 @@ namespace Yuu.Abp.EventBus.RabbitMQ.Tests;
 /// <summary>
 /// 規格 §2.1「處理器時間用 IClock」「Inbox 失敗政策 RetryLater、最多 3 次」與 §2.4「自管交易事件清單改選項」：
 /// 以 DI 取得的正式 <see cref="IInboxProcessor"/>（受測 <see cref="YuuInboxProcessor"/>）跑真 ABP Inbox（SQLite），
-/// event bus 用替身只觀察分派當下有沒有外層 UoW。對照 Admin <c>CustomerTrafficInboxBoundaryTests</c>。
+/// event bus 用替身只觀察分派當下有沒有外層 UoW。
 /// </summary>
 public sealed class YuuInboxProcessorTests : IAsyncLifetime
 {
@@ -69,7 +69,7 @@ public sealed class YuuInboxProcessorTests : IAsyncLifetime
     /// </summary>
     [Theory]
     [InlineData(SelfManagedTestEto.EventName, false)]
-    [InlineData("K2.Test.OrdinaryAtomic.v1", true)]
+    [InlineData("Yuu.Test.OrdinaryAtomic.v1", true)]
     public async Task Only_registered_self_managed_events_dispatch_without_ambient_unit_of_work(string eventName, bool expectsAmbient)
     {
         var calls = 0;
@@ -99,7 +99,7 @@ public sealed class YuuInboxProcessorTests : IAsyncLifetime
     {
         _dispatch = () => throw new InvalidOperationException("injected handler failure");
 
-        await WithProcessorAsync("K2.Test.OrdinaryAtomic.v1", async (processor, incoming) =>
+        await WithProcessorAsync("Yuu.Test.OrdinaryAtomic.v1", async (processor, incoming) =>
         {
             await RunOnceAsync(processor);
 
@@ -116,7 +116,7 @@ public sealed class YuuInboxProcessorTests : IAsyncLifetime
     /// </summary>
     [Theory]
     [InlineData(SelfManagedTestEto.EventName)]
-    [InlineData("K2.Test.OrdinaryAtomic.v1")]
+    [InlineData("Yuu.Test.OrdinaryAtomic.v1")]
     public async Task Failed_event_is_retried_three_times_then_discarded_with_payload_preserved(string eventName)
     {
         var calls = 0;
@@ -196,7 +196,7 @@ public sealed record DispatchHook(Func<Task> Dispatch);
 [EventName(EventName)]
 public class SelfManagedTestEto
 {
-    public const string EventName = "K2.Test.SelfManaged.v1";
+    public const string EventName = "Yuu.Test.SelfManaged.v1";
 }
 
 /// <summary>

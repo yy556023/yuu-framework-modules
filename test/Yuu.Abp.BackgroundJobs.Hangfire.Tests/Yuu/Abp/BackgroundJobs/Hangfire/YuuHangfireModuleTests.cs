@@ -23,7 +23,6 @@ namespace Yuu.Abp.BackgroundJobs.Hangfire.Tests;
 /// 規格 §2.1 <c>Yuu.Abp.BackgroundJobs.Hangfire</c> 模組層行為，以真本機 PostgreSQL（一次性測試庫）啟動真 ABP 應用驗證：
 /// ①缺 <c>ConnectionStrings:Hangfire</c> 拒絕啟動、不退回業務庫；②<c>BackgroundProcessing:Enabled</c> 角色開關；
 /// ③模組實際裝上重試政策；④啟動時依服務提供清單移除退役 recurring job。
-/// 對照 Admin <c>AdminHttpApiHostModule.ConfigureHangfire／ConfigureBackgroundProcessingRole／OnApplicationInitialization</c>。
 /// </summary>
 [Collection(HangfireStaticStateCollection.Name)]
 public sealed class YuuHangfireModuleTests : IAsyncLifetime
@@ -128,7 +127,7 @@ public sealed class YuuHangfireModuleTests : IAsyncLifetime
     // ---------------- ② 背景角色開關 ----------------
 
     /// <summary>
-    /// 缺鍵視同 false（Admin fail-safe）；false 時不執行佇列工作、不註冊 worker；true 時兩者皆開。
+    /// 缺鍵視同 false（fail-safe）；false 時不執行佇列工作、不註冊 worker；true 時兩者皆開。
     /// </summary>
     [Theory]
     [InlineData(null, false)]
@@ -233,7 +232,7 @@ public sealed class YuuHangfireModuleTests : IAsyncLifetime
     // ---------------- ④ 退役 recurring job 清除 ----------------
 
     /// <summary>
-    /// 所有角色啟動時都冪等移除服務列出的退役 id（Admin：rolling deployment 期間任何角色都可能先起來）；
+    /// 所有角色啟動時都冪等移除服務列出的退役 id（rolling deployment 期間任何角色都可能先起來）；
     /// 清單外的 recurring job 不動，清單中本來就不存在的 id 不報錯。
     /// </summary>
     [Theory]

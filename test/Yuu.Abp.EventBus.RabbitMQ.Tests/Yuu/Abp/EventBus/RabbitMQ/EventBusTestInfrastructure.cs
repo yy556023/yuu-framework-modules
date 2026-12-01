@@ -203,7 +203,7 @@ public sealed class RabbitMqTestVhost : IAsyncLifetime
     }
 
     /// <summary>
-    /// 受測模組讀取的 RabbitMQ 連線設定（Admin 的 <c>RabbitMq:*</c> 鍵）。
+    /// 受測模組讀取的 RabbitMQ 連線設定（<c>RabbitMq:*</c> 鍵）。
     /// </summary>
     public Dictionary<string, string?> ConnectionSettings()
     {
